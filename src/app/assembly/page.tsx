@@ -118,6 +118,7 @@ function AssemblyPlannerContent() {
       if (res.ok) {
         setSaveMsg({ type: "success", text: `流程已成功儲存！` });
         savedStepsRef.current = JSON.stringify(steps);
+        setTimeout(() => setSaveMsg((current) => (current?.type === "success" ? null : current)), 5000);
         return true;
       } else {
         setSaveMsg({ type: "error", text: data.message ?? "儲存失敗，請再試一次。" });
