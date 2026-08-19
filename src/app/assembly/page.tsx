@@ -1,19 +1,12 @@
 // src/app/assembly/page.tsx
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Part, AssemblyStep, SelectedPartItem } from "../types";
 import Steps from "./step";
 import Flow from "./flow";
-
-interface ProjectInfo {
-  name: string;
-  aimaker_project_id?: string;
-  aimaker_project_name?: string;
-  aimaker_version_id?: string;
-  aimaker_version_name?: string;
-}
+import { useAssemblyData } from "./useAssemblyData";
+import { SelectedPartItem, deletePhotoFromServer } from "./types";
 
 // useSearchParams() 需在 Suspense 內使用，故拆出 inner component
 function AssemblyPlannerContent() {
@@ -21,206 +14,137 @@ function AssemblyPlannerContent() {
   const searchParams = useSearchParams();
   const projectId = searchParams.get("projectId");
 
-  const [partsList, setPartsList] = useState<Part[]>([]);
-  const [isLoadingParts, setIsLoadingParts] = useState(true);
-  const [partsError, setPartsError] = useState("");
-  const [projectInfo, setProjectInfo] = useState<ProjectInfo | null>(null);
-  const [steps, setSteps] = useState<AssemblyStep[]>([]);
+  const {
+    partsList,
+    isLoadingParts,
+    partsError,
+    projectInfo,
+    steps,
+    setSteps,
+    selectedProject,
+    versionLabel,
+    savedStepsRef,
+  } = useAssemblyData(projectId, router);
+
   const [isSaving, setIsSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  const aimakerVersionId = 3;  //test
-
-  // 頁面掛載：並行抓取專案資訊與 AIMaker 類別
-  useEffect(() => {
-    // 🌟 確保有 projectId，且有拿到當前專案綁定的 aimakerVersionId 才能執行
-    // if (!projectId || !projectInfo?.aimakerVersionId) {
-    //   setIsLoadingParts(false);
-    //   return;
-    // }
-
-    const fetchPageData = async () => {
-      setIsLoadingParts(true);
-      setPartsError("");
-      try {
-        const token = localStorage.getItem("token") || "";
-        const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
-        const versionId = aimakerVersionId;//projectInfo.aimakerVersionId; // 從專案資訊中取得當初綁定的版本 ID
-
-        // 🛠️ 同步發送請求：1. 平台專案基本資訊，2. AIMaker 的類別指標報告
-        const [ reportRes] = await Promise.all([//infoRes,
-          //fetch(`/api/my-backend/projects/${projectId}`),
-          fetch(`${testServerUrl}/aimaker/versions/${versionId}/reports/all-class-ap`, {
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-              "x-aimaker-session": token, // 🌟 記得帶上身分證
-            },
-          }),
-        ]);
-
-        if (reportRes.status === 401) { //nfoRes.status === 401 || 
-          router.push("/login");
-          return;
-        }
-
-        // if (infoRes.ok) {
-        //   const info = await infoRes.json();
-        //   setProjectInfo(info);
-        // } else {
-        //   setProjectInfo(null);
-        // }
-
-        if (!reportRes.ok) throw new Error("無法取得類別清單報告");
-        
-        const reportData = await reportRes.json();
-
-        // 🛠️ 核心解析：從後端的 metrics 提取出真正的類別
-        // 後端結構為 { metrics: { "pen": {...}, "all": {...} } }
-        const metrics = reportData.metrics || {};
-        
-        // 🌟 濾掉固定的總體統計欄位 "all"，剩下的 Key 就是使用者在 AIMaker 標註的物件類別（如 "pen"）
-        const classNames = Object.keys(metrics).filter((key) => key !== "all");
-
-        // 將抓到的類別字串陣列，轉換成你前端元件需要的 Part[] 格式
-        const parts: Part[] = classNames.map((name, index) => {
-          return {
-            id: `CLS-${index + 1}`, // 自動生成前端需要的唯一 ID
-            name: name,             // 類別名稱（例如：pen）
-            detectedTime: "--",
-            totalAvailable: 999,
-          };
-        });
-
-        setPartsList(parts);
-      } catch (err) {
-        console.error(err);
-        setPartsError("無法載入 AIMaker 類別清單，請確認專案設定後重試。");
-      } finally {
-        setIsLoadingParts(false);
-      }
-    };
-
-    fetchPageData();
-  // 🌟 監聽依賴調整：當 projectInfo 改變並拿到版本 ID 時，會自動觸發拉取類別清單
-  }, [projectId, aimakerVersionId, router]);
+  const [editingStepNumber, setEditingStepNumber] = useState<number | null>(null); // 目前正在編輯哪個步驟；null 代表沒有在編輯，Steps 表單維持「新增」模式
+  const editingStep = steps.find((step) => step.stepNumber === editingStepNumber) ?? null;
 
   const handleSaveStep = (
     stepParts: SelectedPartItem[],
     desc: string,
-    outName: string,
-    outQty: number
+    outputPartName?: string,
+    outputQuantity?: number,
   ) => {
-    const now = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-
-    if (outName.trim()) {
-      const newPartId = `NEW-${partsList.length + 1}`;
-      setPartsList((prev) => [
-        ...prev,
-        {
-          id: newPartId,
-          name: `[產出] ${outName.trim()}`,
-          detectedTime: now,
-          totalAvailable: outQty,
-        },
-      ]);
-    }
-
     setSteps((prev) => [
       ...prev,
       {
         stepNumber: prev.length + 1,
         parts: stepParts,
         description: desc,
-        outputPartName: outName.trim() ? outName.trim() : undefined,
-        outputQuantity: outName.trim() ? outQty : undefined,
+        outputPartName,
+        outputQuantity,
       },
     ]);
   };
 
-  const handleDeleteStep = (stepNumberToDelete: number) => {
-    if (!confirm(`確定要刪除步驟 ${stepNumberToDelete} 嗎？\n⚠️ 注意：若後續步驟有使用此步驟產出的零件，該零件也會一併從後續步驟中被移除！`)) return;
+  // 刪除某個步驟並從清單移除後，把剩下的步驟重新依序編號（1, 2, 3...）
+  const handleDeleteStep = (stepNumber: number) => {
+    if (!confirm(`確定要刪除步驟 ${stepNumber} 嗎？`)) return;
 
-    const targetStep = steps.find((step) => step.stepNumber === stepNumberToDelete);
-
-    let deletedPartId: string | null = null;
-    if (targetStep?.outputPartName) {
-      const fullGeneratedName = `[產出] ${targetStep.outputPartName}`;
-      const foundPart = partsList.find((part) => part.name === fullGeneratedName);
-      if (foundPart) deletedPartId = foundPart.id;
-    }
-
-    const filteredSteps = steps.filter((step) => step.stepNumber !== stepNumberToDelete);
-    const updatedSteps = filteredSteps.map((step, index) => {
-      const updatedStepParts = deletedPartId
-        ? step.parts.filter((p) => p.partId !== deletedPartId)
-        : step.parts;
-      return { ...step, stepNumber: index + 1, parts: updatedStepParts };
+    const targetStep = steps.find((step) => step.stepNumber === stepNumber);
+    // 請後端把實體檔案刪掉，避免檔案爆炸
+    targetStep?.parts.forEach((part) => {
+      part.photos?.forEach((photo) => {
+        deletePhotoFromServer(photo.fileName);
+      });
     });
-
-    let updatedPartsList = [...partsList];
-    if (targetStep?.outputPartName) {
-      const fullGeneratedName = `[產出] ${targetStep.outputPartName}`;
-      updatedPartsList = partsList.filter((part) => part.name !== fullGeneratedName);
-
-      let newPartCounter = 0;
-      const idMap: { [key: string]: string } = {};
-      updatedPartsList = updatedPartsList.map((part) => {
-        if (part.id.startsWith("NEW-")) {
-          newPartCounter++;
-          const newId = `NEW-${newPartCounter}`;
-          idMap[part.id] = newId;
-          return { ...part, id: newId };
-        }
-        return part;
-      });
-
-      updatedSteps.forEach((step) => {
-        step.parts = step.parts.map((p) =>
-          idMap[p.partId] ? { ...p, partId: idMap[p.partId] } : p
-        );
-      });
-    }
-
-    if (updatedSteps.some((step) => step.parts.length === 0)) {
-      alert("📢 溫馨提示：因為連鎖刪除，部分後續步驟內已無任何使用物料，請記得檢查並重新編輯該步驟！");
-    }
-
-    setSteps(updatedSteps);
-    setPartsList(updatedPartsList);
+    setSteps((prev) =>
+      prev
+        .filter((step) => step.stepNumber !== stepNumber)
+        .map((step, index) => ({ ...step, stepNumber: index + 1 }))
+    );
+    setEditingStepNumber(null); // 如有在編輯步驟，直接取消編輯比較安全
   };
 
-  // 完成並儲存：打包 steps 送給後端，後端存成 JSON 並更新 step_filename
-  const handleCompleteAndSave = async () => {
-    if (steps.length === 0) {
-      setSaveMsg({ type: "error", text: "尚未建立任何步驟，請至少新增一個步驟後再儲存。" });
-      return;
-    }
+  // 使用者按下某個步驟的「編輯」：把該步驟資料帶回左側表單
+  const handleEditStep = (stepNumber: number) => {
+    setEditingStepNumber(stepNumber);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingStepNumber(null);
+  };
+
+  // 更新正在編輯的步驟內容，並離開編輯模式
+  const handleUpdateStep = (
+    stepNumber: number,
+    stepParts: SelectedPartItem[],
+    desc: string,
+    outputPartName?: string,
+    outputQuantity?: number,
+  ) => {
+    setSteps((prev) =>
+      prev.map((step) =>
+        step.stepNumber === stepNumber
+          ? { ...step, parts: stepParts, description: desc, outputPartName, outputQuantity }
+          : step
+      )
+    );
+    setEditingStepNumber(null);
+  };
+
+  //打包 steps 成 JSON 送給後端
+  const handleCompleteAndSave = async (): Promise<boolean> => {
+    const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
     if (!projectId) {
       setSaveMsg({ type: "error", text: "找不到專案 ID，請返回專案頁重新進入。" });
-      return;
+      return false;
     }
-    if (!confirm(`確定要完成並儲存此流程嗎？\n共 ${steps.length} 個步驟將送出給後端存檔。`)) return;
-
     setSaveMsg(null);
     setIsSaving(true);
     try {
-      const res = await fetch(`/api/my-backend/projects/${projectId}/steps`, {
-        method: "POST",
+      const res = await fetch(`${testServerUrl}/aimaker/platform-projects/versions/${projectId}/step`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ steps }),
+        body: JSON.stringify({
+          data: {
+            steps: steps
+          }
+        }),
       });
       const data = await res.json();
       if (res.ok) {
-        setSaveMsg({ type: "success", text: `流程已成功儲存！（共 ${steps.length} 個步驟）` });
+        setSaveMsg({ type: "success", text: `流程已成功儲存！` });
+        savedStepsRef.current = JSON.stringify(steps);
+        return true;
       } else {
         setSaveMsg({ type: "error", text: data.message ?? "儲存失敗，請再試一次。" });
+        return false;
       }
     } catch {
       setSaveMsg({ type: "error", text: "連線後端失敗，請確認網路後重試。" });
+      return false;
     } finally {
       setIsSaving(false);
     }
+  };
+
+  // 使用者按下「返回專案列表」：如果有步驟變更還沒儲存，先警告並詢問是否要儲存
+  const handleBackToProjectList = async () => {
+    const hasUnsavedChanges = JSON.stringify(steps) !== savedStepsRef.current;
+
+    if (hasUnsavedChanges) {
+      const wantsToSave = confirm(
+        "你有尚未儲存的步驟變更，要在離開前先儲存嗎？\n按「確定」會先儲存再離開；按「取消」則直接離開，未儲存的變更將會遺失。"
+      );
+      if (wantsToSave) {
+        const saved = await handleCompleteAndSave();
+        if (!saved) return; // 儲存失敗就留在頁面上，讓使用者看到錯誤訊息並可以重試
+      }
+    }
+    router.push("/project");
   };
 
   return (
@@ -233,28 +157,17 @@ function AssemblyPlannerContent() {
           {/* 左側：專案資訊 */}
           <div className="flex flex-col gap-1 min-w-0">
             <h1 className="text-lg font-bold text-gray-900 truncate">
-              {projectInfo?.name ?? "載入中..."}
+              {selectedProject ? `${selectedProject.name}` : "載入中..."}
             </h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
               <span>
-                專案 ID：
-                <span className="font-mono text-gray-700">{projectId ?? "—"}</span>
+                AIMaker專案 ：
+                <span className="font-mono text-gray-700">{selectedProject ? `${selectedProject.aimakerProjectName ?? "—"}` : "—"}</span>
               </span>
               <span>
-                AI 專案：
-                <span className="font-medium text-indigo-600">
-                  {projectInfo?.aimaker_project_name ?? "—"}
-                </span>
-                {projectInfo?.aimaker_project_id && (
-                  <span className="font-mono text-gray-400 ml-1">
-                    (#{projectInfo.aimaker_project_id})
-                  </span>
-                )}
-              </span>
-              <span>
-                使用版本：
-                <span className="font-medium text-blue-600">
-                  {projectInfo?.aimaker_version_name ?? projectInfo?.aimaker_version_id ?? "—"}
+                AIMaker專案版本：
+                <span className="font-medium text-gray-700">
+                  {versionLabel ? `版本-${versionLabel}` : projectInfo?.aimakerVersionId ?? "—"}
                 </span>
               </span>
             </div>
@@ -264,7 +177,7 @@ function AssemblyPlannerContent() {
           <div className="flex items-center gap-4 shrink-0">
             <button
               type="button"
-              onClick={() => router.push("/project")}
+              onClick={handleBackToProjectList}
               className="text-sm text-gray-500 hover:text-gray-700 border border-gray-300 hover:bg-gray-50 px-4 py-2 rounded-lg transition"
             >
               ← 返回專案列表
@@ -275,7 +188,7 @@ function AssemblyPlannerContent() {
               disabled={isSaving || steps.length === 0}
               className="text-sm text-gray-500 hover:text-gray-700 border border-gray-300 hover:bg-gray-50 px-8 py-2 rounded-lg transition"
             >
-              {isSaving ? "儲存中..." : `✅ 完成並儲存流程（${steps.length} 步）`}
+              {isSaving ? "儲存中..." : `✅ 完成並儲存流程`}
             </button>
           </div>
 
@@ -298,6 +211,27 @@ function AssemblyPlannerContent() {
           </div>
         )}
 
+        {/* 所有類別清單 */}
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 mb-6">
+          <h2 className="text-base font-bold text-gray-700 mb-3">
+            所有類別（共 {partsList.length} 項）
+          </h2>
+          {partsList.length === 0 ? (
+            <p className="text-sm text-gray-400">目前尚無任何類別</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {partsList.map((part) => (
+                <span
+                  key={part.id}
+                  className="px-3 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-full border border-gray-200"
+                >
+                   {part.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div style={{ display: "flex", gap: "1.5rem", alignItems: "flex-start" }}>
 
           {/* 左欄：步驟制定面板 */}
@@ -316,13 +250,16 @@ function AssemblyPlannerContent() {
                 partsList={partsList}
                 nextStepNumber={steps.length + 1}
                 onSaveStep={handleSaveStep}
+                editingStep={editingStep}
+                onUpdateStep={handleUpdateStep}
+                onCancelEdit={handleCancelEdit}
               />
             )}
           </div>
 
           {/* 右欄：工藝流程圖（sticky 讓滾動時保持可見） */}
           <div style={{ flex: "1 1 0", minWidth: 0, position: "sticky", top: "1.5rem" }}>
-            <Flow steps={steps} onDeleteStep={handleDeleteStep} />
+            <Flow steps={steps} onDeleteStep={handleDeleteStep} onEditStep={handleEditStep} />
           </div>
 
         </div>

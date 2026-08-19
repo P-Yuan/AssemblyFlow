@@ -1,12 +1,13 @@
 // src/app/assembly/components/AssemblyTimeline.tsx
-import { AssemblyStep } from "../types";
+import { AssemblyStep } from "./types";
 
 interface AssemblyTimelineProps {
   steps: AssemblyStep[];
-  onDeleteStep: (stepNumber: number) => void; // ✨ 新增 Props 型別定義
+  onDeleteStep: (stepNumber: number) => void;
+  onEditStep: (stepNumber: number) => void;
 }
 
-export default function AssemblyTimeline({ steps, onDeleteStep }: AssemblyTimelineProps) {
+export default function AssemblyTimeline({steps, onDeleteStep, onEditStep}: AssemblyTimelineProps) {
   return (
     <div className="bg-white p-6 rounded-xl shadow-md border border-gray-200">
       <h2 className="text-xl font-bold mb-4 text-gray-700">流程圖</h2>
@@ -24,26 +25,39 @@ export default function AssemblyTimeline({ steps, onDeleteStep }: AssemblyTimeli
               {/* 步驟主卡片 (加上 relative 方便右上角按鈕定位) */}
               <div className="bg-gray-50 p-4 rounded-lg border border-gray-100 shadow-sm space-y-3 relative group">
                 
-                {/* ✨ 新增：右上角刪除按鈕 */}
-                <button
-                  type="button"
-                  onClick={() => onDeleteStep(step.stepNumber)}
-                  className="absolute top-3 right-3 text-gray-400 hover:text-red-500 hover:bg-red-50 p-1.5 rounded-md text-xs font-semibold transition-all duration-150"
-                  title={`刪除步驟 ${step.stepNumber}`}
-                >
-                  🗑️ 刪除步驟
-                </button>
+                {/* ✨ 右上角編輯／刪除按鈕 */}
+                <div className="absolute top-3 right-3 flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onEditStep(step.stepNumber)}
+                    className="text-gray-400 hover:text-blue-500 hover:bg-blue-50 p-1.5 rounded-md text-xs font-semibold transition-all duration-150"
+                    title={`編輯步驟 ${step.stepNumber}`}
+                  >
+                    ✏️ 編輯
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteStep(step.stepNumber)}
+                    className="text-gray-400 hover:text-red-500 hover:bg-red-50 p-1.5 rounded-md text-xs font-semibold transition-all duration-150"
+                    title={`刪除步驟 ${step.stepNumber}`}
+                  >
+                    🗑️ 刪除
+                  </button>
+                </div>
 
                 {/* 該步驟使用的多個零件 */}
                 <div className="pr-16"> {/* 加上右側內縮，防止文字和刪除按鈕重疊 */}
-                  <p className="text-xs font-semibold text-gray-400 mb-1">使用物料：</p>
+                  <p className="text-xs font-semibold text-gray-400 mb-1">使用類別：</p>
                   <div className="flex flex-wrap gap-2">
                     {step.parts.map((part) => (
                       <span
-                        key={part.partId}
+                        key={part.partName}
                         className="bg-blue-50 text-blue-700 text-xs font-medium px-2 py-0.5 rounded border border-blue-100"
                       >
-                        [{part.partId}] {part.partName} × {part.quantity}
+                        {part.partName} × {part.quantity}
+                        {part.photos && part.photos.length > 0 && (
+                          <span className="text-blue-400"> (🖼️ × {part.photos.length})</span>
+                        )}
                       </span>
                     ))}
                   </div>
@@ -51,15 +65,15 @@ export default function AssemblyTimeline({ steps, onDeleteStep }: AssemblyTimeli
                 
                 {/* 該步驟的說明 */}
                 <div className="border-t pt-2">
-                  <p className="text-xs font-semibold text-gray-400">操作指引：</p>
+                  <p className="text-xs font-semibold text-gray-400">操作說明：</p>
                   <p className="text-sm text-gray-700 mt-0.5 font-medium">{step.description}</p>
                 </div>
 
-                {/* 次組合新零件產出提示 */}
+                {/* 本步驟合成產出的類別 */}
                 {step.outputPartName && (
                   <div className="bg-amber-50 p-2 rounded border border-amber-200 text-xs text-amber-800 flex justify-between items-center">
                     <span>
-                      <b>產出零件：</b> {step.outputPartName}
+                      <b>合成產出：</b> {step.outputPartName}
                     </span>
                     <span className="font-bold">數量：{step.outputQuantity}</span>
                   </div>

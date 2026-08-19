@@ -9,6 +9,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // 登入成功/失敗後顯示的提示訊息；type 決定 toast 顏色
+  const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const router = useRouter(); // 初始化路由
   const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
 
@@ -25,20 +27,19 @@ export default function LoginPage() {
       });
 
       const data = await response.json();
+      if (response.ok && data.xAimakerSession && data.userId) {
+        console.log("登入成功，取得的 sessionToken:", data.xAimakerSession);
 
-      // ✨ 修正：只要網路狀態是 ok，且有拿到 sessionToken，就代表登入成功！
-      if (response.ok && data.sessionToken) {
-        alert("登入成功！");
-        
-        // 💡 實戰強烈建議：你必須把 token 存起來（例如存進 localStorage），
-        // 否則跳轉到下一個頁面後，前端就沒辦法拿著這個 token 去跟後端要其他專案資料了！
-        localStorage.setItem("token", data.sessionToken);
-        
-        // 切換到專案管理大廳
-        router.push("/project"); 
+        // token, userId 存進localStorage
+        localStorage.setItem("token", data.xAimakerSession);
+        localStorage.setItem("userId", data.userId);
+        setToastMsg({ type: "success", text: "登入成功！" });
+
+        setTimeout(() => {
+          router.push("/project");
+        }, 1000);
       } else {
-        // 💡 修正：防呆處理，如果 data 裡面沒東西或沒錯誤訊息，就顯示預設提示
-        alert(`登入失敗: ${data?.message || "帳號或密碼錯誤"}`);
+        setToastMsg({ type: "error", text: `登入失敗: ${data?.message || "帳號或密碼錯誤"}` });
       }
     } catch (error) {
       console.error("登入發生錯誤", error);
@@ -50,15 +51,26 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100 text-gray-800">
+      {/* 登入結果提示：自動消失，不需要使用者按確認；成功綠色、失敗紅色 */}
+      {toastMsg && (
+        <div
+          className={`fixed top-4 left-1/2 -translate-x-1/2 text-white text-sm font-medium px-4 py-2 rounded-lg shadow-lg z-50 ${
+            toastMsg.type === "success" ? "bg-green-600" : "bg-red-600"
+          }`}
+        >
+          {toastMsg.type === "success" ? "✅" : "⚠️"} {toastMsg.text}
+        </div>
+      )}
+
       <div className="bg-white p-8 rounded-xl shadow-md w-full max-w-md border border-gray-200">
         <h2 className="text-2xl font-bold mb-6 text-center text-blue-600">登入 AIMaker</h2>
-        
+
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-600 mb-1">AIMaker 帳號 </label>
             <input
               type="email"
-              placeholder="請輸入帳號"//"例如: device@hsnl.cs.nthu.edu.tw"
+              placeholder="請輸入帳號"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full p-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"

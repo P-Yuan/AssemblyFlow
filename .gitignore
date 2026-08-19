@@ -13,12 +13,11 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
-# production
+# production & build (已補上 dist/)
 /build
+/out/
+/dist/
+/.next/
 
 # misc
 .DS_Store
@@ -30,8 +29,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (阻擋所有 .env，但保留 .env.example 範本)
 .env*
+!.env.example
 
 # vercel
 .vercel

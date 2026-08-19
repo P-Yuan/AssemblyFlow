@@ -47,20 +47,16 @@ export default function CreateNewProjectPage() {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null); // 建立成功/失敗後顯示的提示訊息；type 決定 toast 顏色
 
-  // Step 1: 向後端請求 AIMaker 的 Object Detection 專案清單
   useEffect(() => {
+    // 向後端請求 AIMaker 的 Object Detection 專案清單
     const fetchAIMakerProjects = async () => {
       setLoadingProjects(true);
       setErrorMsg("");
       try {
-        // 1. 從本地儲存拿到登入時存下來的 token
         const token = localStorage.getItem("token") || "";
-
-        // 2. 讀取寫在 .env.local 的測試機網址
         const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
-
-        // 3. 呼叫測試機 API 並帶入自訂 Header
         const res = await fetch(`${testServerUrl}/aimaker/projects`, {
           method: "GET",
           headers: {
@@ -78,20 +74,15 @@ export default function CreateNewProjectPage() {
         
         const data = await res.json();
 
-        // 🛠️ 4. 核心功能：確保 data 是陣列，並加上 filter 過濾器
+        //確保 data 是陣列，並加上 filter 過濾器，只保留 taskType 為 "Object Detection" 的專案
         if (Array.isArray(data)) {
-          // 🌟 只保留 taskType 為 "Object Detection" 的專案
           const filteredProjects = data.filter(
             (project) => project.taskType === "Object Detection"
           );
-          
-          // 將過濾後的精簡清單塞進 state
           setAiProjects(filteredProjects);
         } else {
-          // 如果後端回傳的不是陣列，防呆清空
           setAiProjects([]);
         }
-
       } catch (err) {
         console.error(err);
         setErrorMsg("無法載入 AIMaker 專案清單，請重新整理或重新登入。");
@@ -102,31 +93,25 @@ export default function CreateNewProjectPage() {
     fetchAIMakerProjects();
   }, [router]);
 
-  // Step 2: 選定 AI 專案後，動態撈取其底下的版本
   useEffect(() => {
     if (!selectedAiProjectId) {
       setAiVersions([]);
       return;
     }
-    
+    //向後端要求aimaker project底下的版本
     const fetchVersions = async () => {
       setLoadingVersions(true);
       setErrorMsg("");
       try {
-        // 🛠️ 1. 從本地儲存拿到登入時存下來的 token
         const token = localStorage.getItem("token") || "";
-
-        // 🛠️ 2. 讀取寫在 .env.local 的測試機網址
         const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
-
-        // 🛠️ 3. 修改路徑指向測試機，並帶入動態的 selectedAiProjectId 與自訂 Header
         const res = await fetch(
           `${testServerUrl}/aimaker/projects/${selectedAiProjectId}/versions`,
           {
             method: "GET",
             headers: {
               "Content-Type": "application/json",
-              "x-aimaker-session": token, // 🌟 帶上身分驗證權杖
+              "x-aimaker-session": token, 
             },
           }
         );
@@ -134,15 +119,11 @@ export default function CreateNewProjectPage() {
         if (!res.ok) throw new Error("後端回應錯誤");
         
         const data = await res.json();
-
-        // 🌟 4. 關鍵修正：後端回傳的是純陣列 [ {...} ]
-        // 我們直接判斷 data 本身是不是陣列，如果是就直接塞進 state
         if (Array.isArray(data)) {
           setAiVersions(data);
         } else {
           setAiVersions([]);
         }
-
       } catch (err) {
         console.error(err);
         setErrorMsg("無法載入版本清單，請重新選取專案。");
@@ -151,29 +132,22 @@ export default function CreateNewProjectPage() {
         setLoadingVersions(false);
       }
     };
-    
     fetchVersions();
   }, [selectedAiProjectId]);
 
-  // Step 3: 提交 — 打包 project table 所需欄位送給後端
-  const handleCreateAndBind = async () => {
+  //提交 project information給後端
+  const handleCreateAndBind = async (e: React.SubmitEvent<HTMLFormElement>) => {
+  e.preventDefault(); // 擋掉瀏覽器的表單預設的整頁送出/重新整理行為，否則 fetch 會被導航打斷
   try {
     setIsCreating(true);
     const token = localStorage.getItem("token") || "";
+    const userId = localStorage.getItem("userId") || "";
     const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
-
-    // 🛠️ 根據當前選取的項目，動態生成前端與後端約定好的唯一檔名
-    // 假設選了專案 20, 版本 37
-    const classFilename = `classes_project${selectedAiProjectId}_v${selectedVersionId}.json`;
-    const stepFilename = `steps_project${selectedAiProjectId}_v${selectedVersionId}.json`;
-
     const requestBody = {
-      platformProjectName: newProjectName, // 使用者手打的平台專案名稱
-      aimakerProjectId: Number(selectedAiProjectId),  // 20
-      aimakerVersionId: Number(selectedVersionId),  // 37
-      aimakerUserId: 2,                       // 你們系統固定的或是從 /me 拿到的 user ID
-      classFilename: classFilename,           // 傳送字串："classes_project20_v37.json"
-      stepFilename: stepFilename              // 傳送字串："steps_project20_v37.json"
+      platformProjectName: newProjectName, 
+      aimakerProjectId: Number(selectedAiProjectId), 
+      aimakerVersionId: Number(selectedVersionId), 
+      aimakerUserId:  Number(userId)          
     };
 
     const res = await fetch(`${testServerUrl}/aimaker/platform-projects/bind`, {
@@ -185,29 +159,42 @@ export default function CreateNewProjectPage() {
       body: JSON.stringify(requestBody)
     });
 
-    if (!res.ok) throw new Error("綁定失敗");
-
     if (res.status === 400) {
-      // 🌟 關鍵：把 400 錯誤的詳細原因印出來
       const errorDetails = await res.json();
       console.error("後端回傳的 400 詳細報錯原因：", errorDetails);
-      
-      // 通常會長這樣：{ message: ["aimakerProjectId must be a number"], error: "Bad Request" }
-      alert(`綁定失敗(400): ${JSON.stringify(errorDetails.message || errorDetails)}`);
+      setToastMsg({
+        type: "error",
+        text: `綁定失敗(400): ${JSON.stringify(errorDetails.message || errorDetails)}`,
+      });
       return;
     }
-    
-    alert("專案建立並綁定成功！");
-    router.push("/project"); // 跳轉回大廳
 
+    if (!res.ok) throw new Error("綁定失敗");
+    setToastMsg({ type: "success", text: "專案建立並綁定成功！" });
+    setTimeout(() => {
+      router.push("/project");
+    }, 1000);
   } catch (error) {
     console.error(error);
-    alert("建立專案失敗");
+    setToastMsg({ type: "error", text: "建立專案失敗" });
+  } finally {
+    setIsCreating(false);
   }
 };
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6 text-gray-800">
+      {/* 建立結果提示：自動消失，不需要使用者按確認；成功綠色、失敗紅色 */}
+      {toastMsg && (
+        <div
+          className={`fixed top-4 left-1/2 -translate-x-1/2 text-white text-sm font-medium px-4 py-2 rounded-lg shadow-lg z-50 ${
+            toastMsg.type === "success" ? "bg-green-600" : "bg-red-600"
+          }`}
+        >
+          {toastMsg.type === "success" ? "✅" : "⚠️"} {toastMsg.text}
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-xl overflow-hidden">
 
         {/* 頂部標題 */}
@@ -296,11 +283,13 @@ export default function CreateNewProjectPage() {
                   ? "— 此專案目前無可用版本 —"
                   : "-- 請選取訓練版本 --"}
               </option>
-              {aiVersions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  ID:#{v.versionNum}, Creator: {v.creator.name}
-                </option>
-              ))}
+              {[...aiVersions]
+                .sort((a, b) => a.id - b.id)
+                .map((v, index) => (
+                  <option key={v.id} value={v.id}>
+                    版本-{index + 1}，Creator: {v.creator.name}
+                  </option>
+                ))}
             </select>
           </div>
 
@@ -318,7 +307,7 @@ export default function CreateNewProjectPage() {
               disabled={isCreating || loadingProjects || loadingVersions}
               className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold p-2.5 rounded-lg text-sm shadow transition disabled:bg-blue-300"
             >
-              {isCreating ? "建立並綁定中..." : "確認並開始流程制定"}
+              {isCreating ? "建立並綁定中..." : "建立專案"}
             </button>
           </div>
         </form>
