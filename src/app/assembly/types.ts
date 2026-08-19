@@ -1,5 +1,18 @@
 // src/app/assembly/types.ts
 
+// crypto.randomUUID() 只能在安全上下文（HTTPS 或 localhost）使用，
+// 測試機是用 http://IP 存取，瀏覽器會直接不提供這個函式，因此需要 fallback
+export function generateId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 // 在照片上框出的矩形範圍，x/y 是左上角座標，全部用相對於照片顯示尺寸的百分比（0-100），不受原始解析度或縮放影響
 export interface PartRegion {
   x: number;

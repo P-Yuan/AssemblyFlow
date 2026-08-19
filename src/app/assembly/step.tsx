@@ -1,6 +1,6 @@
 // src/app/assembly/components/step.tsx
 import { useState, useEffect } from "react";
-import { Partinfo, SelectedPartItem, AssemblyStep, PartPhoto, PartRegion, getPhotoUrl, deletePhotoFromServer} from "./types";
+import { Partinfo, SelectedPartItem, AssemblyStep, PartPhoto, PartRegion, getPhotoUrl, deletePhotoFromServer, generateId } from "./types";
 import PhotoAnnotationModal from "./PhotoAnnotationModal";
 
 
@@ -127,7 +127,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
 
         setSelectedPartPhotos((prev) => [
           ...prev,
-          { id: crypto.randomUUID(), fileName, url, regions: [] },
+          { id: generateId(), fileName, url, regions: [] },
         ]);
       } catch (err) {
         console.error("上傳照片失敗：", err);
