@@ -143,11 +143,20 @@ export default function CreateNewProjectPage() {
     const token = localStorage.getItem("token") || "";
     const userId = localStorage.getItem("userId") || "";
     const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
+    const selectedAiProject = aiProjects.find(
+      (p) => p.id === Number(selectedAiProjectId)
+    );
+    const sortedVersions = [...aiVersions].sort((a, b) => a.id - b.id);
+    const selectedVersionIndex = sortedVersions.findIndex(
+      (v) => v.id === Number(selectedVersionId)
+    );
     const requestBody = {
-      platformProjectName: newProjectName, 
-      aimakerProjectId: Number(selectedAiProjectId), 
-      aimakerVersionId: Number(selectedVersionId), 
-      aimakerUserId:  Number(userId)          
+      platformProjectName: newProjectName,
+      aimakerProjectId: Number(selectedAiProjectId),
+      aimakerProjectName: selectedAiProject?.name ?? "",
+      aimakerVersionId: Number(selectedVersionId),
+      aimakerVersionNumber: Number(selectedVersionIndex + 1),
+      aimakerUserId:  Number(userId)
     };
 
     const res = await fetch(`${testServerUrl}/aimaker/platform-projects/bind`, {
