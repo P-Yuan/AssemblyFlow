@@ -1,7 +1,7 @@
 // src/app/assembly/useAssemblyData.ts
 import { useEffect, useRef, useState } from "react";
 import type { useRouter } from "next/navigation";
-import { AIMakerVersion, AssemblyStep, ClassConflict, Partinfo, ProjectInfo, SelectedProject } from "./types";
+import { AssemblyStep, ClassConflict, Partinfo, ProjectInfo, SelectedProject } from "./types";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -84,33 +84,7 @@ export function useAssemblyData(projectId: string | null, router: Router) {
         }
         const versionId = projectData.aimakerVersionId;
         setProjectInfo(projectData);
-
-
-        //需要改進
-        // 🛠️ 一起抓這個 AIMaker 專案底下所有版本，計算目前綁定的版本排第幾個（由小到大排序，index 從 1 開始）
-        if (parsedProject?.aimakerProjectId) {
-          try {
-            const aiVersionsRes = await fetch(
-              `${testServerUrl}/aimaker/projects/${parsedProject.aimakerProjectId}/versions`,
-              {
-                method: "GET",
-                headers: {
-                  "Content-Type": "application/json",
-                  "x-aimaker-session": token,
-                },
-              }
-            );
-            if (aiVersionsRes.ok) {
-              const aiVersionsData = await aiVersionsRes.json();
-              const aiVersions: AIMakerVersion[] = Array.isArray(aiVersionsData) ? aiVersionsData : [];
-              const sortedAiVersions = [...aiVersions].sort((a, b) => a.id - b.id);
-              const index = sortedAiVersions.findIndex((v) => v.id === versionId);
-              setVersionLabel(index >= 0 ? index + 1 : null);
-            }
-          } catch (err) {
-            console.error("無法載入版本清單：", err);
-          }
-        }
+        setVersionLabel(projectData.aimakerVersionNumber ?? null);
 
         // 如果原本就存過 stepData，載入並顯示在右側的流程圖中
         if (projectData.stepData && projectData.stepData.steps) {
@@ -175,7 +149,8 @@ export function useAssemblyData(projectId: string | null, router: Router) {
       }
     };
     fetchPageData();
-  }, [projectId, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- router 物件在某些 Next.js 版本每次 render 參照都不同，放進依賴陣列會讓這個 effect 無限重複觸發（不斷重新 fetch/reload）；這裡只用它呼叫 router.push，不需要因它改變而重跑
+  }, [projectId]);
 
   return {
     partsList,

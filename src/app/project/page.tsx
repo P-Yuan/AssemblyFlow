@@ -82,7 +82,8 @@ export default function ProjectLobbyPage() {
       }
     };
     fetchPageData();
-  }, [router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- router 物件在某些 Next.js 版本每次 render 參照都不同，放進依賴陣列會讓這個 effect 無限重複觸發
+  }, []);
 
   const handleSelectProject = (proj: Projectinfo) => {
     // 用 sessionStorage記錄這個專案，避免多分頁同時開不同專案時互相覆蓋

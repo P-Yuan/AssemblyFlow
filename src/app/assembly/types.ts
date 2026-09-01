@@ -72,15 +72,12 @@ export interface Partinfo {
 export interface ProjectInfo {
   id: number;
   aimakerVersionId: number;
+  aimakerVersionNumber: number;
   classData: { classes: Partinfo[] } | null;
   stepData: { steps: AssemblyStep[] } | null;
   flowData: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface AIMakerVersion {
-  id: number;
 }
 
 export interface ClassConflict {
