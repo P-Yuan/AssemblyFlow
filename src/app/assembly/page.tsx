@@ -104,14 +104,14 @@ function AssemblyPlannerContent() {
   //打包 steps 成 JSON 送給後端
   const handleCompleteAndSave = async (): Promise<boolean> => {
     const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
-    if (!projectId) {
-      setSaveMsg({ type: "error", text: "找不到專案 ID，請返回專案頁重新進入。" });
+    if (!projectInfo) {
+      setSaveMsg({ type: "error", text: "找不到專案版本資訊，請返回專案頁重新進入。" });
       return false;
     }
     setSaveMsg(null);
     setIsSaving(true);
     try {
-      const res = await fetch(`${testServerUrl}/aimaker/platform-projects/versions/${projectId}/step`, {
+      const res = await fetch(`${testServerUrl}/aimaker/platform-projects/versions/${projectInfo.id}/step`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
