@@ -5,7 +5,7 @@ import { AssemblyStep, ClassConflict, Partinfo, ProjectInfo, SelectedProject } f
 
 type Router = ReturnType<typeof useRouter>;
 
-// 暫時測試用，/aimaker/versions/{id}/reports/all-class-ap 恢復正常後，把這個開關關掉（改回 false）
+// 暫時測試用，/aimaker/versions/{id}/reports/data-info 恢復正常後，把這個開關關掉（改回 false）
 const USE_MOCK_PARTS = false;
 const MOCK_PARTS: Partinfo[] = [
   { id: 1, name: "apple" },
@@ -93,14 +93,14 @@ export function useAssemblyData(projectId: string | null, router: Router) {
         }
 
         // 如果原本就存過 classData，直接沿用舊資料，不用再向後端拿
-        if (projectData.classData) {
+        if (projectData.classData?.classes) {
           setPartsList(projectData.classData.classes);
           return;
         }
 
         // 沒有存過 classData：跟後端要這個綁定版本的類別
         const reportRes = await fetch(
-          `${testServerUrl}/aimaker/versions/${versionId}/reports/all-class-ap`,
+          `${testServerUrl}/aimaker/versions/${versionId}/reports/data-info`,
           {
             method: "GET",
             headers: {
@@ -117,10 +117,9 @@ export function useAssemblyData(projectId: string | null, router: Router) {
         if (!reportRes.ok) throw new Error("無法取得類別清單報告");
 
         const reportData = await reportRes.json();
-        const metrics = reportData.metrics || {}; // 後端結構為 { metrics: { "pen": {...}, "all": {...} } }
-        const classNames = Object.keys(metrics).filter((key) => key !== "all"); //濾掉固定的總體統計欄位 "all"，剩下的 Key 就是使用者在 AIMaker 標註的物件類別（如 "pen"）
+        const classNames: string[] = reportData.data?.classes ?? []; // 後端結構為 { data: { classes: ["石灰", ...], filename: "..." } }
         const newParts: Partinfo[] = classNames.map((name, index) => ({ // 將抓到的類別字串陣列，轉換成 Part[] 格式；只有類別名稱是真實資料，其餘欄位用不到就給預設值
-          id: index + 1, 
+          id: index + 1,
           name,
         }));
 
