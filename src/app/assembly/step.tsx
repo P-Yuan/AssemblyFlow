@@ -7,14 +7,21 @@ import PhotoAnnotationModal from "./PhotoAnnotationModal";
 interface StepsProps {
   partsList: Partinfo[];
   nextStepNumber: number;
-  onSaveStep: (stepParts: SelectedPartItem[], desc: string, outputPartName?: string, outputQuantity?: number) => void;
+  onSaveStep: (
+    stepParts: SelectedPartItem[],
+    desc: string,
+    outputPartName?: string,
+    outputQuantity?: number,
+    outputPhotos?: PartPhoto[]
+  ) => void;
   editingStep: AssemblyStep | null;
   onUpdateStep: (
     stepNumber: number,
     stepParts: SelectedPartItem[],
     desc: string,
     outputPartName?: string,
-    outputQuantity?: number
+    outputQuantity?: number,
+    outputPhotos?: PartPhoto[]
   ) => void;
   onCancelEdit: () => void;
 }
@@ -76,6 +83,9 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
 
   const [pendingUploadCount, setPendingUploadCount] = useState(0);   // 目前有幾個檔案正在上傳中（純粹用來畫 loading 縮圖，跟已上傳完成的 selectedPartPhotos 分開存）
 
+  const [outputPartPhotos, setOutputPartPhotos] = useState<PartPhoto[]>([]);   // 合成產出類別的選填照片，用法同 selectedPartPhotos
+  const [pendingOutputUploadCount, setPendingOutputUploadCount] = useState(0); // 合成產出照片的上傳中數量
+
   // 🌟 進入/離開編輯模式時，把表單內容切換成該步驟的資料，或清空回「新增」狀態
   useEffect(() => {
     if (editingStep) {
@@ -83,11 +93,13 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
       setDescription(editingStep.description);
       setOutputPartName(editingStep.outputPartName ?? "");
       setOutputQuantity(editingStep.outputQuantity ?? 1);
+      setOutputPartPhotos(editingStep.outputPhotos ?? []);
     } else {
       setCurrentStepParts([]);
       setDescription("");
       setOutputPartName("");
       setOutputQuantity(1);
+      setOutputPartPhotos([]);
     }
     setSelectedPartName("");
     setQuantity(1);
@@ -96,18 +108,17 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
   }, [editingStep]);
 
   // 讀取使用者選的（可多選）照片檔案，每個檔案都立刻 POST 到 /upload/image，成功後才加進目前準備中的照片清單
-  const handlePhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const fileList = Array.from(files);
-    e.target.value = ""; // 清空 input 的值，這樣使用者選同一個檔案兩次也還是會觸發 onChange
-
+  // setPhotos/setPendingCount 讓「1. 選擇類別」與「3. 選擇合成類別」共用同一套上傳邏輯，各自維護自己的照片清單
+  const uploadPhotos = (
+    fileList: File[],
+    setPhotos: React.Dispatch<React.SetStateAction<PartPhoto[]>>,
+    setPendingCount: React.Dispatch<React.SetStateAction<number>>
+  ) => {
     const token = localStorage.getItem("token") || "";
     const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
 
     fileList.forEach(async (file) => {
-      setPendingUploadCount((prev) => prev + 1);
+      setPendingCount((prev) => prev + 1);
       try {
         const formData = new FormData();
         formData.append("file", file);
@@ -115,7 +126,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
         const res = await fetch(`${testServerUrl}/upload/image`, {
           method: "POST",
           headers: {
-            "x-aimaker-session": token, 
+            "x-aimaker-session": token,
           },
           body: formData,
         });
@@ -125,7 +136,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
         const result = await res.json();
         const { fileName, url } = result.data;
 
-        setSelectedPartPhotos((prev) => [
+        setPhotos((prev) => [
           ...prev,
           { id: generateId(), fileName, url, regions: [] },
         ]);
@@ -133,14 +144,37 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
         console.error("上傳照片失敗：", err);
         alert(`「${file.name}」上傳失敗，請再試一次。`);
       } finally {
-        setPendingUploadCount((prev) => prev - 1);
+        setPendingCount((prev) => prev - 1);
       }
     });
+  };
+
+  const handlePhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const fileList = Array.from(files); // 先轉成陣列，避免 FileList 是即時綁定 input 的參照，清空 input.value 後就跟著被清空
+    e.target.value = ""; // 清空 input 的值，這樣使用者選同一個檔案兩次也還是會觸發 onChange
+    uploadPhotos(fileList, setSelectedPartPhotos, setPendingUploadCount);
+  };
+
+  const handleOutputPhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const fileList = Array.from(files);
+    e.target.value = "";
+    uploadPhotos(fileList, setOutputPartPhotos, setPendingOutputUploadCount);
   };
 
   const handleRemovePhoto = (photoId: string) => {
     const photo = selectedPartPhotos.find((p) => p.id === photoId);
     setSelectedPartPhotos((prev) => prev.filter((photo) => photo.id !== photoId));
+    if (annotatingPhotoId === photoId) setAnnotatingPhotoId(null);
+    if (photo) deletePhotoFromServer(photo.fileName);
+  };
+
+  const handleRemoveOutputPhoto = (photoId: string) => {
+    const photo = outputPartPhotos.find((p) => p.id === photoId);
+    setOutputPartPhotos((prev) => prev.filter((photo) => photo.id !== photoId));
     if (annotatingPhotoId === photoId) setAnnotatingPhotoId(null);
     if (photo) deletePhotoFromServer(photo.fileName);
   };
@@ -170,6 +204,12 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
         photo.id === photoId ? { ...photo, regions: [...photo.regions, region] } : photo
       );
     });
+    setOutputPartPhotos((prev) => {
+      if (!prev.some((photo) => photo.id === photoId)) return prev;
+      return prev.map((photo) =>
+        photo.id === photoId ? { ...photo, regions: [...photo.regions, region] } : photo
+      );
+    });
     setCurrentStepParts((prev) => {
       if (!prev.some((p) => p.photos?.some((photo) => photo.id === photoId))) return prev;
       return prev.map((p) =>
@@ -187,6 +227,14 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
 
   const handleRemoveRegionFromPhoto = (photoId: string, regionIndex: number) => {
     setSelectedPartPhotos((prev) => {
+      if (!prev.some((photo) => photo.id === photoId)) return prev;
+      return prev.map((photo) =>
+        photo.id === photoId
+          ? { ...photo, regions: photo.regions.filter((_, index) => index !== regionIndex) }
+          : photo
+      );
+    });
+    setOutputPartPhotos((prev) => {
       if (!prev.some((photo) => photo.id === photoId)) return prev;
       return prev.map((photo) =>
         photo.id === photoId
@@ -214,6 +262,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
   // 正在標註的照片可能來自「準備中的零件」，也可能來自「已經推入本步驟」的零件
   const annotatingPhoto =
     selectedPartPhotos.find((photo) => photo.id === annotatingPhotoId) ??
+    outputPartPhotos.find((photo) => photo.id === annotatingPhotoId) ??
     currentStepParts.flatMap((p) => p.photos ?? []).find((photo) => photo.id === annotatingPhotoId) ??
     null;
 
@@ -259,25 +308,29 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
       return;
     }
     const trimmedOutputName = outputPartName.trim();
+    const outputPhotos = trimmedOutputName && outputPartPhotos.length > 0 ? outputPartPhotos : undefined;
     if (editingStep) {
       onUpdateStep(
         editingStep.stepNumber,
         currentStepParts,
         description,
         trimmedOutputName || undefined,
-        trimmedOutputName ? outputQuantity : undefined
+        trimmedOutputName ? outputQuantity : undefined,
+        outputPhotos
       );
     } else {
       onSaveStep(
         currentStepParts,
         description,
         trimmedOutputName || undefined,
-        trimmedOutputName ? outputQuantity : undefined
+        trimmedOutputName ? outputQuantity : undefined,
+        outputPhotos
       );
       setCurrentStepParts([]);
       setDescription("");
       setOutputPartName("");
       setOutputQuantity(1);
+      setOutputPartPhotos([]);
     }
   };
 
@@ -469,6 +522,46 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
               />
             </div>
           </div>
+
+          {/* 針對合成產出的類別，選填上傳多張照片，每張各自可標註多個範圍 */}
+          {outputPartName && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-gray-500 mb-1">
+                上傳照片並框出範圍（選填，可多選、可上傳多張）
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleOutputPhotosChange}
+                className="w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-gray-700 file:text-white file:text-xs file:font-medium file:cursor-pointer hover:file:bg-gray-800"
+              />
+
+              {(outputPartPhotos.length > 0 || pendingOutputUploadCount > 0) && (
+                <div className="flex flex-wrap gap-2">
+                  {outputPartPhotos.map((photo) => (
+                    <PhotoThumbnail
+                      key={photo.id}
+                      photo={photo}
+                      onAnnotate={() => setAnnotatingPhotoId(photo.id)}
+                      onRemove={() => handleRemoveOutputPhoto(photo.id)}
+                    />
+                  ))}
+                  {Array.from({ length: pendingOutputUploadCount }).map((_, index) => (
+                    <div
+                      key={`output-uploading-${index}`}
+                      className="w-20 h-20 border border-gray-200 rounded-lg flex items-center justify-center bg-gray-50"
+                    >
+                      <div className="animate-spin w-5 h-5 border-2 border-current border-t-transparent rounded-full text-blue-500" />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {pendingOutputUploadCount > 0 && (
+                <p className="text-xs text-gray-400">照片上傳中，請稍候再儲存本步驟...</p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex gap-3">
@@ -483,7 +576,8 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
           )}
           <button
             type="submit"
-            className="flex-1 bg-blue-600 text-white font-bold p-2.5 rounded-lg hover:bg-blue-700 transition shadow-md"
+            disabled={pendingOutputUploadCount > 0}
+            className="flex-1 bg-blue-600 text-white font-bold p-2.5 rounded-lg hover:bg-blue-700 transition shadow-md disabled:bg-blue-300"
           >
             {editingStep ? `💾 更新步驟 ${editingStep.stepNumber}` : `💾 儲存並生成步驟 ${nextStepNumber}`}
           </button>

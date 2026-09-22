@@ -62,6 +62,7 @@ export interface AssemblyStep {
   description: string;
   outputPartName?: string;
   outputQuantity?: number;
+  outputPhotos?: PartPhoto[];
 }
 
 export interface Partinfo {

@@ -74,6 +74,9 @@ export default function AssemblyTimeline({steps, onDeleteStep, onEditStep}: Asse
                   <div className="bg-amber-50 p-2 rounded border border-amber-200 text-xs text-amber-800 flex justify-between items-center">
                     <span>
                       <b>合成產出：</b> {step.outputPartName}
+                      {step.outputPhotos && step.outputPhotos.length > 0 && (
+                        <span className="text-amber-500"> (🖼️ × {step.outputPhotos.length})</span>
+                      )}
                     </span>
                     <span className="font-bold">數量：{step.outputQuantity}</span>
                   </div>
