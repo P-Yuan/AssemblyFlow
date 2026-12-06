@@ -6,6 +6,7 @@
 - index.html — 平板網頁：鏡頭當視野、畫辨識框、顯示步驟與箭頭
 - model.tflite — 零件辨識模型（類別：whole、cable+sensor、PCB、cable、sensor）
 - steps.json + upload/ — 範例步驟（由網站匯出的步驟 zip 解壓縮而來）
+- 模型與步驟只適用於本專題的 Grove 零件（cable、sensor、PCB），詳見[專案首頁 README 的〈範例資料適用的零件〉](../README.md#範例資料適用的零件)
 
 ## 安裝
 ```

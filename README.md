@@ -12,6 +12,14 @@
 <p align="center"><b>▶ <a href="https://www.youtube.com/watch?v=E5DVZL2pJV0">觀看 Demo 影片（YouTube）</a></b></p>
 <p align="center"><sub>結合檢測步驟：主畫面為平板鏡頭（即時辨識零件），左下角為深度攝影機的引導影像，疊上設定時零件的半透明虛影供對位</sub></p>
 
+## 專案亮點
+- **獨立完成執行階段全部程式**：處理端與平板之間的 WebSocket 即時通訊、TFLite 零件辨識、D435 結合檢測與擺放引導、平板端介面。
+- **不需訓練模型的插接判定**：以範本比對定位插頭與插座，再用深度換算三維距離（mm），更換零件只需重新畫線；較大零件的判定正確率達 **75%**。
+- **用實驗資料決定參數**：記錄量測資料並分析，訂出範本比對門檻（0.85）與擺放容許值（遠近 6 mm、左右 5 mm）。
+- **前後階段整合**：步驟設定網頁（Next.js）產出的 JSON 可直接給執行端使用，設定一次即可。
+
+**技術**：Python、OpenCV、Intel RealSense（pyrealsense2）、TFLite／LiteRT、aiohttp（WebSocket）、Next.js、React、TypeScript、Tailwind CSS
+
 ## 系統架構
 
 ![系統架構圖](docs/architecture.png)
@@ -37,6 +45,24 @@
 - **用實驗決定參數**：判定過程可存成 CSV，再用 `analyze_logs.py` 分析，以資料決定比對門檻與擺放容許值（見下方〈成果〉）。
 - **解決 RealSense 阻塞問題**：`pyrealsense2` 的串流讀取是阻塞式呼叫，會卡住 HTTP 伺服器，因此深度服務用 `multiprocessing` 把「讀取 D435 串流」和「回應網頁請求」拆成兩個獨立行程。
 
+## 步驟設定網頁畫面
+
+網頁後端伺服器架設在實驗室，已隨專題結束關閉，以下為運作時的截圖。執行階段（`glasses-sim/`、`vision/`）不依賴後端，可獨立執行。
+
+<details>
+<summary><b>點開查看網站畫面（6 張）</b></summary>
+<br>
+
+| 登入 AIMaker 帳號 | 專案列表（可下載步驟 ZIP） |
+|:---:|:---:|
+| <img src="docs/web-1-login.png" alt="登入頁"> | <img src="docs/web-2-projects.png" alt="專案列表"> |
+| **建立專案：綁定 AIMaker 模型與版本** | **步驟編輯：左側編輯區、右側流程圖** |
+| <img src="docs/web-3-new-project.png" alt="建立專案"> | <img src="docs/web-4-step-editor.png" alt="步驟編輯頁"> |
+| **結合檢測基準設定：在 D435 畫面上畫插頭／插座上緣** | **已儲存的結合檢查：插緊基準與容差** |
+| <img src="docs/web-5-joint-check-setup.png" alt="結合檢測基準設定"> | <img src="docs/web-6-joint-check-saved.png" alt="已儲存結合檢查"> |
+
+</details>
+
 ## 專案結構
 | 資料夾 | 技術 | 說明 |
 |---|---|---|
@@ -45,33 +71,44 @@
 | [`vision/camera_server/`](vision/camera_server/) | aiohttp、multiprocessing | 設定階段給網頁呼叫的本機深度服務 |
 | [`glasses-sim/`](glasses-sim/) | aiohttp WebSocket、LiteRT（TFLite）、HTML/JS | 執行階段：處理端（`server.py`、`detector.py`、`depth_check.py`）與平板頁面（`index.html`） |
 
-> 架構圖中的**網頁後端伺服器**（NestJS + PostgreSQL，負責代理 AIMaker 登入、API 轉發、儲存步驟與圖片）由組員林祐群負責，不包含在這個 repo 中。
+> 架構圖中的**網頁後端伺服器**（NestJS + PostgreSQL，負責代理 AIMaker 登入、API 轉發、儲存步驟與圖片）由其他組員負責，不包含在這個 repo 中。
 
 ## 快速開始
 
-**需求**：Python 3.10+、Node.js 20+、Intel RealSense D435（沒有相機時，glasses-sim 可以加 `--no-depth`，用終端機模擬判定結果）
+**需求**：Python 3.10+、Intel RealSense D435（沒有相機也能用 `--no-depth` 模擬）；網站另需 Node.js 20+
 
 ```bash
-# 1. 步驟設定網頁（需要搭配後端伺服器）
-cd web
-cp .env.example .env.local        # 設定 NEXT_PUBLIC_API_URL
-npm install
-npm run dev
-
-# 2. 本機深度服務（網頁設定結合檢測基準時需要）
-cd vision/camera_server
-pip install -r requirements.txt
-python depth_server.py            # http://localhost:8765
-
-# 3. 執行階段：處理端 + 平板
+# 1. 執行階段：處理端 + 平板（不需後端，範例步驟、照片與模型都在 repo 中）
 cd glasses-sim
 pip install aiohttp pillow numpy ai-edge-litert pyrealsense2 opencv-python cryptography
 python ../vision/gen_cert.py      # 產生自簽憑證（平板瀏覽器開鏡頭需要 HTTPS）
 python server.py --steps steps.json --https
 # 平板瀏覽器開啟 https://<電腦IP>:8443/
+# 沒有 D435 時加上 --no-depth，結合檢測改用終端機模擬
+
+# 2. 桌面版結合檢測（開發、除錯用，需要 D435）
+cd vision
+python line_tracker_orient_image.py
+
+# 3. 步驟設定網頁與本機深度服務（僅供參考：網頁需要的後端已關閉，只能開啟登入頁）
+cd web && npm install && npm run dev
+cd vision/camera_server && pip install -r requirements.txt && python depth_server.py   # http://localhost:8765
 ```
 
 各部分的詳細說明請見 [`vision/README.md`](vision/README.md)、[`glasses-sim/README.md`](glasses-sim/README.md)。
+
+### 範例資料適用的零件
+`glasses-sim/` 內附的模型與步驟檔，是針對本專題的三項 Grove 零件所建立，**只適用於這組零件**：
+Grove Temperature & Humidity Sensor Pro（`sensor`）、Shield for Arduino（`PCB`）、4-Pin Cable（`cable`）。
+
+| 檔案 | 內容 |
+|---|---|
+| `model.tflite` | 在 AIMaker 平台訓練的 EfficientDet-Lite 模型，可辨識 5 個類別：`cable`、`sensor`、`PCB`、`cable+sensor`（cable 接上 sensor）、`whole`（全部組裝完成） |
+| `steps.json` | 2 個步驟，兩步都有設定結合檢測：<br>① `cable` + `sensor` → `cable+sensor`：將 cable 連接至 sensor（插緊基準 9.6 mm，容差 1 mm）<br>② `cable+sensor` + `PCB` → `whole`：將 cable 另一端連接至 PCB 板插槽（插緊基準 9.3 mm，容差 1 mm） |
+| `upload/*.jpg` | 設定結合檢測時 D435 拍下的畫面，執行時用來重建插頭／插座範本與虛影 |
+
+- **換成其他零件**：需要在 AIMaker（或其他工具）重新訓練 TFLite 模型，並用步驟設定網頁重新建立步驟與結合檢測基準。
+- **結合檢測與相機擺放有關**：範本是從設定時的畫面擷取的，D435 的位置與角度要盡量和設定時相同（可參考 `upload/` 裡的照片），否則範本可能找不到。
 
 ## 成果
 
@@ -102,9 +139,9 @@ python server.py --steps steps.json --https
 - 研究單張影像深度估計（monocular depth estimation），讓設定階段不需要深度攝影機。
 
 ## 團隊與分工
-國立清華大學資訊工程學系 專題（2026 年）<!-- TODO：指導教授 -->
+國立清華大學資訊工程學系 專題（2026 年）
 
 | 成員 | 負責項目 |
 |---|---|
 | **王品媛** | 步驟設定網頁前端（登入、專案管理、步驟編輯與流程圖、結合檢測基準設定介面）、步驟 JSON 格式設計；執行階段處理端全部程式（WebSocket 流程控制、TFLite 零件辨識、結合檢測模組、擺放引導、平板端頁面）；本機深度服務 |
-| 林祐群 | 步驟設定網頁後端（NestJS、PostgreSQL、代理登入與 AIMaker API 串接、步驟與圖片儲存），不在這個 repo 中 |
+| 其他組員 | 步驟設定網頁後端（NestJS、PostgreSQL、代理登入與 AIMaker API 串接、步驟與圖片儲存），不在這個 repo 中 |

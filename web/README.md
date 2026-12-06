@@ -2,6 +2,8 @@
 
 Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS。
 
+> ⚠️ 網站的資料都透過實驗室的後端伺服器存取，後端目前已關閉，因此登入之後的功能無法實際操作。各頁面截圖請見[專案首頁 README](../README.md#步驟設定網頁畫面)。
+
 ## 頁面
 - `/login`：登入 AIMaker 帳號
 - `/project`：專案列表，可以把專案的步驟 JSON 和照片打包成 zip 下載（給 `../glasses-sim/` 使用）
