@@ -1,7 +1,8 @@
 // src/app/assembly/components/step.tsx
 import { useState, useEffect } from "react";
-import { Partinfo, SelectedPartItem, AssemblyStep, PartPhoto, PartRegion, getPhotoUrl, deletePhotoFromServer, generateId } from "./types";
+import { Partinfo, SelectedPartItem, AssemblyStep, PartPhoto, PartRegion, JointCheck, getPhotoUrl, deletePhotoFromServer, uploadPhotoToServer } from "./types";
 import PhotoAnnotationModal from "./PhotoAnnotationModal";
+import DepthCameraModal from "./DepthCameraModal";
 
 
 interface StepsProps {
@@ -12,7 +13,8 @@ interface StepsProps {
     desc: string,
     outputPartName?: string,
     outputQuantity?: number,
-    outputPhotos?: PartPhoto[]
+    outputPhotos?: PartPhoto[],
+    outputJointCheck?: JointCheck
   ) => void;
   editingStep: AssemblyStep | null;
   onUpdateStep: (
@@ -21,7 +23,8 @@ interface StepsProps {
     desc: string,
     outputPartName?: string,
     outputQuantity?: number,
-    outputPhotos?: PartPhoto[]
+    outputPhotos?: PartPhoto[],
+    outputJointCheck?: JointCheck
   ) => void;
   onCancelEdit: () => void;
 }
@@ -30,6 +33,7 @@ interface StepsProps {
 function PhotoThumbnail({
   photo,
   size = "w-20 h-20",
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 標註功能先關閉（見下面註解掉的按鈕），onAnnotate 暫時用不到
   onAnnotate,
   onRemove,
 }: {
@@ -43,7 +47,9 @@ function PhotoThumbnail({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={getPhotoUrl(photo)} alt="已上傳照片" className="w-full h-full object-cover" />
 
-      {photo.regions.length > 0 && (
+      {/* 照片標註座標功能先註解掉：下面的角標數字跟「🔍 標註」按鈕是它的進入點，先整個關閉，
+          底層的 onAnnotate/PhotoAnnotationModal 邏輯都還留著，之後要恢復只要把這段打開即可 */}
+      {/* {photo.regions.length > 0 && (
         <span className="absolute bottom-0 right-0 bg-red-500 text-white text-[10px] leading-none px-1 py-0.5 rounded-tl">
           {photo.regions.length}
         </span>
@@ -55,7 +61,7 @@ function PhotoThumbnail({
         className="absolute inset-0 z-0 flex items-center justify-center bg-black/0 group-hover/photo:bg-black/40 text-white text-xs opacity-0 group-hover/photo:opacity-100 transition"
       >
         🔍 標註
-      </button>
+      </button> */}
 
       {onRemove && (
         <button
@@ -67,6 +73,40 @@ function PhotoThumbnail({
           ✕
         </button>
       )}
+    </div>
+  );
+}
+
+// 合成產出類別已儲存的深度攝影機結合檢查：截圖 + 基準距離，可點「重新辨識」再開視窗，選填可移除
+function JointCheckCard({
+  check,
+  onOpen,
+  onRemove,
+}: {
+  check: JointCheck;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-3 p-2 bg-green-50 border border-green-300 rounded-lg text-xs text-green-800">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={getPhotoUrl(check.snapshot)} alt="結合檢查截圖" className="w-20 h-15 object-cover rounded border border-green-200" />
+      <div className="flex-1">
+        <p className="font-bold">✅ 已儲存結合檢查</p>
+        <p>已插緊基準 {check.seatedDistanceMm.toFixed(1)} mm（容許 +{check.toleranceMm} mm）</p>
+        <p className="text-green-600">儲存時間：{new Date(check.savedAt).toLocaleString()}</p>
+        <button type="button" onClick={onOpen} className="mt-0.5 text-green-700 hover:text-green-900 underline">
+          🎥 重新辨識
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="self-start text-gray-400 hover:text-red-500 font-bold"
+        title="移除結合檢查"
+      >
+        ✕
+      </button>
     </div>
   );
 }
@@ -85,6 +125,8 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
 
   const [outputPartPhotos, setOutputPartPhotos] = useState<PartPhoto[]>([]);   // 合成產出類別的選填照片，用法同 selectedPartPhotos
   const [pendingOutputUploadCount, setPendingOutputUploadCount] = useState(0); // 合成產出照片的上傳中數量
+  const [outputJointCheck, setOutputJointCheck] = useState<JointCheck | null>(null); // 合成產出類別選填的深度攝影機結合檢查結果
+  const [showJointCheck, setShowJointCheck] = useState(false);                         // 是否開啟深度攝影機結合檢查視窗
 
   // 🌟 進入/離開編輯模式時，把表單內容切換成該步驟的資料，或清空回「新增」狀態
   useEffect(() => {
@@ -94,17 +136,20 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
       setOutputPartName(editingStep.outputPartName ?? "");
       setOutputQuantity(editingStep.outputQuantity ?? 1);
       setOutputPartPhotos(editingStep.outputPhotos ?? []);
+      setOutputJointCheck(editingStep.outputJointCheck ?? null);
     } else {
       setCurrentStepParts([]);
       setDescription("");
       setOutputPartName("");
       setOutputQuantity(1);
       setOutputPartPhotos([]);
+      setOutputJointCheck(null);
     }
     setSelectedPartName("");
     setQuantity(1);
     setSelectedPartPhotos([]);
     setAnnotatingPhotoId(null);
+    setShowJointCheck(false);
   }, [editingStep]);
 
   // 讀取使用者選的（可多選）照片檔案，每個檔案都立刻 POST 到 /upload/image，成功後才加進目前準備中的照片清單
@@ -114,32 +159,11 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
     setPhotos: React.Dispatch<React.SetStateAction<PartPhoto[]>>,
     setPendingCount: React.Dispatch<React.SetStateAction<number>>
   ) => {
-    const token = localStorage.getItem("token") || "";
-    const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
-
     fileList.forEach(async (file) => {
       setPendingCount((prev) => prev + 1);
       try {
-        const formData = new FormData();
-        formData.append("file", file);
-
-        const res = await fetch(`${testServerUrl}/upload/image`, {
-          method: "POST",
-          headers: {
-            "x-aimaker-session": token,
-          },
-          body: formData,
-        });
-
-        if (!res.ok) throw new Error("圖片上傳失敗");
-
-        const result = await res.json();
-        const { fileName, url } = result.data;
-
-        setPhotos((prev) => [
-          ...prev,
-          { id: generateId(), fileName, url, regions: [] },
-        ]);
+        const photo = await uploadPhotoToServer(file);
+        setPhotos((prev) => [...prev, photo]);
       } catch (err) {
         console.error("上傳照片失敗：", err);
         alert(`「${file.name}」上傳失敗，請再試一次。`);
@@ -149,6 +173,8 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
     });
   };
 
+  // 上傳照片的 UI 先註解掉（見下面），下面這幾支 handler 暫時沒有按鈕會呼叫到，但先留著，之後要恢復就直接可用
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handlePhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -157,6 +183,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
     uploadPhotos(fileList, setSelectedPartPhotos, setPendingUploadCount);
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleOutputPhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -165,6 +192,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
     uploadPhotos(fileList, setOutputPartPhotos, setPendingOutputUploadCount);
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleRemovePhoto = (photoId: string) => {
     const photo = selectedPartPhotos.find((p) => p.id === photoId);
     setSelectedPartPhotos((prev) => prev.filter((photo) => photo.id !== photoId));
@@ -172,6 +200,30 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
     if (photo) deletePhotoFromServer(photo.fileName);
   };
 
+  // 新的結果取代舊的時，舊截圖已經用不到，順便請後端刪掉
+  const handleSaveOutputJointCheck = (check: JointCheck) => {
+    if (outputJointCheck) deletePhotoFromServer(outputJointCheck.snapshot.fileName);
+    setOutputJointCheck(check);
+  };
+
+  const handleRemoveOutputJointCheck = () => {
+    if (!outputJointCheck) return;
+    deletePhotoFromServer(outputJointCheck.snapshot.fileName);
+    setOutputJointCheck(null);
+  };
+
+  // 合成類別換成別的零件時，舊的結合檢查結果是針對「前一個零件」量的，不能繼續沿用——
+  // 清掉狀態（順便請後端刪掉舊截圖），這樣再按「辨識結合正確」時才會是全新的資料，不會看到上一個零件的結果
+  const handleChangeOutputPart = (newName: string) => {
+    if (newName !== outputPartName && outputJointCheck) {
+      deletePhotoFromServer(outputJointCheck.snapshot.fileName);
+      setOutputJointCheck(null);
+    }
+    setOutputPartName(newName);
+    setOutputQuantity(1);
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleRemoveOutputPhoto = (photoId: string) => {
     const photo = outputPartPhotos.find((p) => p.id === photoId);
     setOutputPartPhotos((prev) => prev.filter((photo) => photo.id !== photoId));
@@ -309,6 +361,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
     }
     const trimmedOutputName = outputPartName.trim();
     const outputPhotos = trimmedOutputName && outputPartPhotos.length > 0 ? outputPartPhotos : undefined;
+    const savedOutputJointCheck = trimmedOutputName && outputJointCheck ? outputJointCheck : undefined;
     if (editingStep) {
       onUpdateStep(
         editingStep.stepNumber,
@@ -316,7 +369,8 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
         description,
         trimmedOutputName || undefined,
         trimmedOutputName ? outputQuantity : undefined,
-        outputPhotos
+        outputPhotos,
+        savedOutputJointCheck
       );
     } else {
       onSaveStep(
@@ -324,13 +378,15 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
         description,
         trimmedOutputName || undefined,
         trimmedOutputName ? outputQuantity : undefined,
-        outputPhotos
+        outputPhotos,
+        savedOutputJointCheck
       );
       setCurrentStepParts([]);
       setDescription("");
       setOutputPartName("");
       setOutputQuantity(1);
       setOutputPartPhotos([]);
+      setOutputJointCheck(null);
     }
   };
 
@@ -375,8 +431,10 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
           </div>
         </div>
 
-        {/* 針對選定的類別，選填上傳多張照片，每張各自可標註多個範圍 */}
-        {selectedPartName && (
+        {/* 上傳照片（連同框選範圍）的功能先整個註解掉，跟照片標註座標功能是同一組，一起暫停使用；
+            底層的 handlePhotosChange / selectedPartPhotos / pendingUploadCount 都還留著，之後要
+            恢復只要把這段打開即可 */}
+        {/* {selectedPartName && (
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-gray-500 mb-1">
               上傳照片並框出範圍（選填，可多選、可上傳多張）
@@ -413,7 +471,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
               <p className="text-xs text-gray-400">照片上傳中，請稍候再推入本步驟...</p>
             )}
           </div>
-        )}
+        )} */}
 
         {/* 照片標註彈出視窗 */}
         {annotatingPhoto && (
@@ -499,7 +557,7 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
               </label>
               <select
                 value={outputPartName}
-                onChange={(e) => { setOutputPartName(e.target.value); setOutputQuantity(1); }}
+                onChange={(e) => handleChangeOutputPart(e.target.value)}
                 className="w-full p-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">-- 選擇合成類別（可留空表示本步驟無產出）--</option>
@@ -523,10 +581,12 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
             </div>
           </div>
 
-          {/* 針對合成產出的類別，選填上傳多張照片，每張各自可標註多個範圍 */}
           {outputPartName && (
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-500 mb-1">
+              {/* 上傳照片（連同框選範圍）的功能先整個註解掉，跟照片標註座標功能是同一組，一起暫停
+                  使用；底層的 handleOutputPhotosChange / outputPartPhotos / pendingOutputUploadCount
+                  都還留著，之後要恢復只要把這段打開即可 */}
+              {/* <label className="block text-xs font-semibold text-gray-500 mb-1">
                 上傳照片並框出範圍（選填，可多選、可上傳多張）
               </label>
               <input
@@ -559,8 +619,35 @@ export default function Steps({ partsList, nextStepNumber, onSaveStep, editingSt
               )}
               {pendingOutputUploadCount > 0 && (
                 <p className="text-xs text-gray-400">照片上傳中，請稍候再儲存本步驟...</p>
+              )} */}
+
+              {/* 用深度攝影機量測合成產出的插頭/插座上緣距離，判斷是否結合正確（選填） */}
+              {outputJointCheck ? (
+                <JointCheckCard
+                  check={outputJointCheck}
+                  onOpen={() => setShowJointCheck(true)}
+                  onRemove={handleRemoveOutputJointCheck}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowJointCheck(true)}
+                  className="w-full border border-green-600 text-green-700 font-medium py-1.5 rounded-lg text-sm hover:bg-green-50 transition"
+                >
+                  🎥 辨識結合正確（選填）
+                </button>
               )}
             </div>
+          )}
+
+          {/* 深度攝影機結合檢查彈出視窗 */}
+          {showJointCheck && (
+            <DepthCameraModal
+              partName={outputPartName}
+              savedCheck={outputJointCheck}
+              onSave={handleSaveOutputJointCheck}
+              onClose={() => setShowJointCheck(false)}
+            />
           )}
         </div>
 

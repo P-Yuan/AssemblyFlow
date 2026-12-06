@@ -6,7 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Steps from "./step";
 import Flow from "./flow";
 import { useAssemblyData } from "./useAssemblyData";
-import { SelectedPartItem, PartPhoto, deletePhotoFromServer } from "./types";
+import { SelectedPartItem, PartPhoto, JointCheck, deletePhotoFromServer } from "./types";
 
 // useSearchParams() 需在 Suspense 內使用，故拆出 inner component
 function AssemblyPlannerContent() {
@@ -37,6 +37,7 @@ function AssemblyPlannerContent() {
     outputPartName?: string,
     outputQuantity?: number,
     outputPhotos?: PartPhoto[],
+    outputJointCheck?: JointCheck,
   ) => {
     setSteps((prev) => [
       ...prev,
@@ -47,6 +48,7 @@ function AssemblyPlannerContent() {
         outputPartName,
         outputQuantity,
         outputPhotos,
+        outputJointCheck,
       },
     ]);
   };
@@ -65,6 +67,7 @@ function AssemblyPlannerContent() {
     targetStep?.outputPhotos?.forEach((photo) => {
       deletePhotoFromServer(photo.fileName);
     });
+    if (targetStep?.outputJointCheck) deletePhotoFromServer(targetStep.outputJointCheck.snapshot.fileName);
     setSteps((prev) =>
       prev
         .filter((step) => step.stepNumber !== stepNumber)
@@ -90,11 +93,12 @@ function AssemblyPlannerContent() {
     outputPartName?: string,
     outputQuantity?: number,
     outputPhotos?: PartPhoto[],
+    outputJointCheck?: JointCheck,
   ) => {
     setSteps((prev) =>
       prev.map((step) =>
         step.stepNumber === stepNumber
-          ? { ...step, parts: stepParts, description: desc, outputPartName, outputQuantity, outputPhotos }
+          ? { ...step, parts: stepParts, description: desc, outputPartName, outputQuantity, outputPhotos, outputJointCheck }
           : step
       )
     );

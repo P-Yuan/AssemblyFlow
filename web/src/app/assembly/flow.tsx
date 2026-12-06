@@ -77,6 +77,14 @@ export default function AssemblyTimeline({steps, onDeleteStep, onEditStep}: Asse
                       {step.outputPhotos && step.outputPhotos.length > 0 && (
                         <span className="text-amber-500"> (🖼️ × {step.outputPhotos.length})</span>
                       )}
+                      {step.outputJointCheck && (
+                        <span
+                          className="text-green-600"
+                          title={`已插緊基準 ${step.outputJointCheck.seatedDistanceMm.toFixed(1)} mm（容許 +${step.outputJointCheck.toleranceMm} mm）`}
+                        >
+                          {" "}🎥 已檢查
+                        </span>
+                      )}
                     </span>
                     <span className="font-bold">數量：{step.outputQuantity}</span>
                   </div>

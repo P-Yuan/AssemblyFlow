@@ -1,41 +1,30 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-
-# production & build (已補上 dist/)
-/build
-/out/
-/dist/
-/.next/
-
-# misc
-.DS_Store
+# 憑證與私鑰：用 vision/gen_cert.py 在本機產生，不要上傳
 *.pem
+*.key
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# env files (阻擋所有 .env，但保留 .env.example 範本)
-.env*
+# 環境變數（各子專案的 .env.example 會保留）
+.env
+.env.*
 !.env.example
 
-# vercel
-.vercel
-
-# typescript
+# Node / Next.js（web/.gitignore 另有更細的規則）
+node_modules/
+.next/
+out/
 *.tsbuildinfo
-next-env.d.ts
+
+# 執行時產生的記錄檔（範例放在 vision/sample_logs/）
+/vision/pose_log_*.csv
+/glasses-sim/pose_log_*.csv
+
+# OS / 編輯器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

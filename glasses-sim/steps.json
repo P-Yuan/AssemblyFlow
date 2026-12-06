@@ -1,0 +1,102 @@
+[
+  {
+    "parts": [
+      {
+        "partName": "cable",
+        "quantity": 1
+      },
+      {
+        "partName": "sensor",
+        "quantity": 1
+      }
+    ],
+    "stepNumber": 1,
+    "description": "將cable連接至sensor",
+    "outputPartName": "cable+sensor",
+    "outputQuantity": 1,
+    "outputJointCheck": {
+      "savedAt": "2026-11-14T12:59:20.322Z",
+      "plugLine": [
+        [
+          307,
+          320
+        ],
+        [
+          301,
+          359
+        ]
+      ],
+      "snapshot": {
+        "id": "12882515-9267-4c49-ba5e-fe593891fbdf",
+        "url": "/uploads/8cb37127-871b-428c-a1e5-c37bb52af0fd.jpg",
+        "regions": [],
+        "fileName": "8cb37127-871b-428c-a1e5-c37bb52af0fd.jpg"
+      },
+      "frameWidth": 640,
+      "socketLine": [
+        [
+          283,
+          309
+        ],
+        [
+          277,
+          350
+        ]
+      ],
+      "frameHeight": 480,
+      "toleranceMm": 1,
+      "refDistanceMm": 222.5,
+      "seatedDistanceMm": 9.621245278470308
+    }
+  },
+  {
+    "parts": [
+      {
+        "partName": "cable+sensor",
+        "quantity": 1
+      },
+      {
+        "partName": "PCB",
+        "quantity": 1
+      }
+    ],
+    "stepNumber": 2,
+    "description": "將cable另外一端連接至PCB板插槽",
+    "outputPartName": "whole",
+    "outputQuantity": 1,
+    "outputJointCheck": {
+      "savedAt": "2026-11-14T12:55:24.664Z",
+      "plugLine": [
+        [
+          363,
+          342
+        ],
+        [
+          402,
+          343
+        ]
+      ],
+      "snapshot": {
+        "id": "6a86f82d-416a-453c-9cbd-2162e1c77ab8",
+        "url": "/uploads/15588841-da3a-464e-b746-00fe41bd10d2.jpg",
+        "regions": [],
+        "fileName": "15588841-da3a-464e-b746-00fe41bd10d2.jpg"
+      },
+      "frameWidth": 640,
+      "socketLine": [
+        [
+          367,
+          372
+        ],
+        [
+          401,
+          371
+        ]
+      ],
+      "frameHeight": 480,
+      "toleranceMm": 1,
+      "refDistanceMm": 194.5,
+      "seatedDistanceMm": 9.338835716365242
+    }
+  }
+]

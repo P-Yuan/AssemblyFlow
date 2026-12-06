@@ -3,6 +3,8 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import JSZip from "jszip";
+import { AssemblyStep, PartPhoto, getPhotoUrl } from "../assembly/types";
 
 interface Projectinfo {
   id: number;
@@ -19,12 +21,30 @@ interface AIMakerProject {
   name: string;
 }
 
+// 把步驟裡會用到的照片都蒐集出來（零件照片、產出照片、結合檢查的截圖），用 fileName 去重，
+// 同一張照片在多個步驟/欄位被引用到也只下載一次
+function collectStepPhotos(steps: AssemblyStep[]): PartPhoto[] {
+  const all: PartPhoto[] = [];
+  for (const step of steps) {
+    for (const part of step.parts ?? []) all.push(...(part.photos ?? []));
+    all.push(...(step.outputPhotos ?? []));
+    if (step.outputJointCheck?.snapshot) all.push(step.outputJointCheck.snapshot);
+  }
+  const seen = new Set<string>();
+  return all.filter((p) => {
+    if (!p?.fileName || seen.has(p.fileName)) return false;
+    seen.add(p.fileName);
+    return true;
+  });
+}
+
 export default function ProjectLobbyPage() {
   const router = useRouter();
   const [savedProjects, setSavedProjects] = useState<Projectinfo []>([]);
   const [isLoading, setIsLoading] = useState(true);
   //const [username, setUsername] = useState<string>("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null); // 正在下載哪個專案的步驟 JSON；null 代表沒有在下載
 
   useEffect(() => {
     const fetchPageData = async () => {
@@ -89,6 +109,61 @@ export default function ProjectLobbyPage() {
     // 用 sessionStorage記錄這個專案，避免多分頁同時開不同專案時互相覆蓋
     sessionStorage.setItem("selectedProject", JSON.stringify(proj));
     router.push(`/assembly?projectId=${proj.id}`);
+  };
+
+  // 下載某個專案目前已儲存的步驟：跟 assembly 頁面讀步驟資料走同一支 API（GET .../versions），
+  // 把 stepData.steps 連同步驟中用到的照片（零件照片、產出照片、結合檢查截圖）一起打包成一個 zip，
+  // 不用使用者自己一張一張另外下載照片
+  const handleDownloadSteps = async (proj: Projectinfo, e: React.MouseEvent) => {
+    e.stopPropagation(); // 不要觸發外層卡片的 onClick（進入編輯頁）
+    setDownloadingId(proj.id);
+    try {
+      const token = localStorage.getItem("token") || "";
+      const testServerUrl = process.env.NEXT_PUBLIC_API_URL;
+      const res = await fetch(`${testServerUrl}/aimaker/platform-projects/${proj.id}/versions`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json", "x-aimaker-session": token },
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (!res.ok) throw new Error("無法取得這個專案的版本資訊");
+      const data = await res.json();
+      const projectData = Array.isArray(data) ? data[0] : data;
+      const steps: AssemblyStep[] = projectData?.stepData?.steps ?? [];
+      const photos = collectStepPhotos(steps);
+
+      const zip = new JSZip();
+      zip.file("steps.json", JSON.stringify(steps, null, 2));
+      const uploadFolder = zip.folder("upload"); // 跟 glasses-sim-v2 預設找 snapshot 圖檔的資料夾名稱一致
+      await Promise.all(
+        photos.map(async (photo) => {
+          try {
+            const imgRes = await fetch(getPhotoUrl(photo));
+            if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
+            uploadFolder?.file(photo.fileName, await imgRes.blob());
+          } catch (err) {
+            console.error(`下載照片失敗（${photo.fileName}），這張不會包進 zip：`, err);
+          }
+        })
+      );
+
+      const zipBlob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${proj.name || "project"}-steps.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("下載步驟失敗：", err);
+      alert("下載失敗，請再試一次。");
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   const handleLogout = async () => {
@@ -164,8 +239,18 @@ export default function ProjectLobbyPage() {
                 <div
                   key={proj.id}
                   onClick={() => handleSelectProject(proj)}
-                  className="p-5 border border-gray-200 rounded-xl hover:border-blue-500 hover:bg-blue-50/20 cursor-pointer transition group flex flex-col justify-between h-36 shadow-sm"
+                  className="relative p-5 border border-gray-200 rounded-xl hover:border-blue-500 hover:bg-blue-50/20 cursor-pointer transition group flex flex-col justify-between h-36 shadow-sm"
                 >
+                  <button
+                    type="button"
+                    onClick={(e) => handleDownloadSteps(proj, e)}
+                    disabled={downloadingId === proj.id}
+                    title="下載這個專案目前已儲存的步驟 JSON，連同用到的照片打包成 zip"
+                    className="absolute top-3 right-3 text-xs text-gray-400 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-2 py-1 bg-white/80 transition disabled:opacity-50"
+                  >
+                    {downloadingId === proj.id ? "下載中..." : "⬇ ZIP"}
+                  </button>
+
                   <div>
                     <h3 className="text-base font-bold text-gray-800 mt-3 group-hover:text-blue-600 transition">
                       {proj.name}
