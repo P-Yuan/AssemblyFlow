@@ -108,7 +108,7 @@ Grove Temperature & Humidity Sensor Pro（`sensor`）、Shield for Arduino（`PC
 | `upload/*.jpg` | 設定結合檢測時 D435 拍下的畫面，執行時用來重建插頭／插座範本與虛影 |
 
 - **換成其他零件**：需要在 AIMaker（或其他工具）重新訓練 TFLite 模型，並用步驟設定網頁重新建立步驟與結合檢測基準。
-- **結合檢測與相機擺放有關**：範本是從設定時的畫面擷取的，D435 的位置與角度要盡量和設定時相同（可參考 `upload/` 裡的照片），否則範本可能找不到。
+
 
 ## 成果
 
@@ -139,7 +139,7 @@ Grove Temperature & Humidity Sensor Pro（`sensor`）、Shield for Arduino（`PC
 - 研究單張影像深度估計（monocular depth estimation），讓設定階段不需要深度攝影機。
 
 ## 團隊與分工
-國立清華大學資訊工程學系 專題（2026 年）
+NTHU CS  2026專題
 
 | 成員 | 負責項目 |
 |---|---|
